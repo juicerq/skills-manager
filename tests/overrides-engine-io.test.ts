@@ -6,6 +6,7 @@ import {
   globalOverridesLocation,
   readProjectSettings,
   readUserOverrides,
+  writeProjectLocalOverrides,
 } from "@/overrides-engine-io";
 
 const created: string[] = [];
@@ -77,6 +78,37 @@ test("leaves absent project layers as null", async () => {
   const settings = await readProjectSettings(root);
 
   expect(settings).toEqual({ path: root, project: null, local: null });
+});
+
+test("creates .claude/settings.local.json on demand with the complete object", async () => {
+  const root = await tmpRoot();
+
+  await writeProjectLocalOverrides({
+    projectPath: root,
+    skillOverrides: { a: "on", b: "off" },
+  });
+
+  const settings = await readProjectSettings(root);
+  expect(settings.local).toEqual({ a: "on", b: "off" });
+});
+
+test("preserves unrelated keys already present in the local settings file", async () => {
+  const root = await tmpRoot();
+  const file = join(root, ".claude", "settings.local.json");
+  await writeSettings(file, {
+    model: "opus",
+    permissions: { defaultMode: "auto" },
+    skillOverrides: { a: "off" },
+  });
+
+  await writeProjectLocalOverrides({ projectPath: root, skillOverrides: { a: "on", b: "off" } });
+
+  const written = await Bun.file(file).json();
+  expect(written).toEqual({
+    model: "opus",
+    permissions: { defaultMode: "auto" },
+    skillOverrides: { a: "on", b: "off" },
+  });
 });
 
 test("globalOverridesLocation points at the user's ~/.claude/settings.json", () => {

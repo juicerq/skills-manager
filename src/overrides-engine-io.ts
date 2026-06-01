@@ -1,7 +1,13 @@
+import { mkdir } from "node:fs/promises";
 import { homedir } from "node:os";
 import { join } from "node:path";
 import { type } from "arktype";
-import { OverrideValueSchema, type ProjectSettings, type SkillOverrides } from "@/overrides-engine";
+import {
+  type LocalOverridesWrite,
+  OverrideValueSchema,
+  type ProjectSettings,
+  type SkillOverrides,
+} from "@/overrides-engine";
 
 const SettingsSchema = type({
   "+": "delete",
@@ -31,6 +37,27 @@ export async function readProjectSettings(projectPath: string): Promise<ProjectS
   ]);
 
   return { path: projectPath, project, local };
+}
+
+export async function writeProjectLocalOverrides(write: LocalOverridesWrite): Promise<void> {
+  const claudeDir = join(write.projectPath, ".claude");
+  const file = join(claudeDir, "settings.local.json");
+
+  await mkdir(claudeDir, { recursive: true });
+
+  const existing = await readRawSettings(file);
+  const next = { ...existing, skillOverrides: write.skillOverrides };
+
+  await Bun.write(file, `${JSON.stringify(next, null, 2)}\n`);
+}
+
+async function readRawSettings(file: string): Promise<Record<string, unknown>> {
+  const handle = Bun.file(file);
+  if (!(await handle.exists())) {
+    return {};
+  }
+
+  return handle.json();
 }
 
 async function readOverrides(file: string): Promise<SkillOverrides | null> {

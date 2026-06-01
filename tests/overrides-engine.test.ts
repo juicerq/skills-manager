@@ -1,5 +1,10 @@
 import { expect, test } from "bun:test";
-import { computeMatrix, type EffectiveState, type ProjectSettings } from "@/overrides-engine";
+import {
+  applyToggle,
+  computeMatrix,
+  type EffectiveState,
+  type ProjectSettings,
+} from "@/overrides-engine";
 
 function project(overrides: Partial<Omit<ProjectSettings, "path">> = {}): ProjectSettings {
   return { path: "/p", project: null, local: null, ...overrides };
@@ -91,6 +96,55 @@ test("an explicit override beats the posture default", () => {
   });
 
   expect(states.x).toBe("on");
+});
+
+test("applyToggle restates the whole user object so unrelated overrides survive", () => {
+  const { fileWrites } = applyToggle(
+    { userOverrides: { a: "off", b: "off" }, project: project() },
+    "a",
+    "on",
+  );
+
+  expect(fileWrites).toEqual([{ projectPath: "/p", skillOverrides: { a: "on", b: "off" } }]);
+});
+
+test("applyToggle seeds from the existing local object when the project already has one", () => {
+  const { fileWrites } = applyToggle(
+    {
+      userOverrides: { a: "off" },
+      project: project({ project: { a: "name-only" }, local: { a: "on", b: "off" } }),
+    },
+    "b",
+    "on",
+  );
+
+  expect(fileWrites[0]?.skillOverrides).toEqual({ a: "on", b: "on" });
+});
+
+test("applyToggle seeds from the committed project layer when no local file exists", () => {
+  const { fileWrites } = applyToggle(
+    { userOverrides: { a: "off" }, project: project({ project: { a: "on", c: "name-only" } }) },
+    "c",
+    "off",
+  );
+
+  expect(fileWrites[0]?.skillOverrides).toEqual({ a: "on", c: "off" });
+});
+
+test("applyToggle writes only the toggled key when no layer defines overrides", () => {
+  const { fileWrites } = applyToggle({ userOverrides: null, project: project() }, "x", "on");
+
+  expect(fileWrites[0]?.skillOverrides).toEqual({ x: "on" });
+});
+
+test("applyToggle targets the project's own path", () => {
+  const { fileWrites } = applyToggle(
+    { userOverrides: null, project: { path: "/repos/frogcast", project: null, local: null } },
+    "x",
+    "on",
+  );
+
+  expect(fileWrites[0]?.projectPath).toBe("/repos/frogcast");
 });
 
 test("computes a state for every skill across every project", () => {

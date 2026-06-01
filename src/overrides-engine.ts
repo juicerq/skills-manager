@@ -26,6 +26,37 @@ export type ProjectMatrix = {
   states: Record<string, EffectiveState>;
 };
 
+export type ToggleInputs = {
+  userOverrides: SkillOverrides | null;
+  project: ProjectSettings;
+};
+
+export type LocalOverridesWrite = {
+  projectPath: string;
+  skillOverrides: SkillOverrides;
+};
+
+export type ToggleResult = {
+  fileWrites: LocalOverridesWrite[];
+};
+
+export function applyToggle(
+  inputs: ToggleInputs,
+  skill: string,
+  value: EffectiveState,
+): ToggleResult {
+  // skillOverrides is replaced wholesale across the cascade, so the project's
+  // local file must restate every override that should survive — never a delta.
+  // Seed from whichever layer currently defines the effective object so the
+  // toggle keeps all of the user's other overrides instead of dropping them.
+  const base = inputs.project.local ?? inputs.project.project ?? inputs.userOverrides ?? {};
+  const skillOverrides: SkillOverrides = { ...base, [skill]: value };
+
+  return {
+    fileWrites: [{ projectPath: inputs.project.path, skillOverrides }],
+  };
+}
+
 export function computeMatrix(inputs: MatrixInputs): ProjectMatrix[] {
   return inputs.projects.map((project) => ({
     path: project.path,

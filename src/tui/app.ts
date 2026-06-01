@@ -7,14 +7,18 @@ import {
   type KeyEvent,
 } from "@opentui/core";
 import {
+  applyToggle,
   computeMatrix,
   type EffectiveState,
   type ProjectMatrix,
+  type ProjectSettings,
+  type SkillOverrides,
 } from "@/overrides-engine";
 import {
   globalOverridesLocation,
   readProjectSettings,
   readUserOverrides,
+  writeProjectLocalOverrides,
 } from "@/overrides-engine-io";
 import { defaultDiscoveryConfig, discoverProjects, type Project } from "@/project-discovery";
 import { globalSkillLocation, listSkills, type Skill } from "@/skill-store";
@@ -35,10 +39,20 @@ const STATE: Record<EffectiveState, { label: string; fg: string }> = {
 };
 
 export async function runApp(): Promise<void> {
-  const [projects, skills] = await Promise.all([
-    discoverProjects(defaultDiscoveryConfig()),
-    listSkills(globalSkillLocation()),
-  ]);
+  let projects: Project[];
+  let skills: Skill[];
+  try {
+    [projects, skills] = await Promise.all([
+      discoverProjects(defaultDiscoveryConfig()),
+      listSkills(globalSkillLocation()),
+    ]);
+  } catch (error) {
+    // Discovery and the skills symlink run before the renderer exists, so a
+    // failure here can only surface on stderr — never as a raw crash.
+    process.stderr.write(`skills-manager failed to start: ${messageOf(error)}\n`);
+    process.exitCode = 1;
+    return;
+  }
 
   const renderer = await createCliRenderer({ exitOnCtrlC: true });
 
@@ -50,13 +64,17 @@ export async function runApp(): Promise<void> {
     padding: 1,
   });
 
+  const skillNames = skills.map((skill) => skill.name);
+
   const header = new TextRenderable(renderer, { id: "header", fg: "#e5e7eb" });
   const projectsView = projectSelect(renderer, projects);
   const skillsView = skillList(renderer, skills);
-  const detailView = new ScrollBoxRenderable(renderer, {
+  const detailView = new SelectRenderable(renderer, {
     id: "detail",
     flexGrow: 1,
     width: "100%",
+    showDescription: true,
+    options: [],
   });
 
   root.add(header);
@@ -67,32 +85,77 @@ export async function runApp(): Promise<void> {
 
   let mode: Mode = "projects";
   let detailProject: Project | null = null;
+  let detailUserOverrides: SkillOverrides | null = null;
+  let detailSettings: ProjectSettings | null = null;
+  let detailMatrix: ProjectMatrix | undefined;
+  let statusError: string | null = null;
 
   const render = (): void => {
     projectsView.visible = mode === "projects";
     skillsView.visible = mode === "skills";
     detailView.visible = mode === "detail";
-    header.content = headerFor({ mode, projects, skills, detailProject });
+    header.content = headerFor({ mode, projects, skills, detailProject, statusError });
+    header.fg = statusError ? "#f87171" : "#e5e7eb";
   };
 
-  const openDetail = async (project: Project): Promise<void> => {
+  // Async key actions touch the filesystem and can reject; surface the failure
+  // in the header instead of dropping it on the floor with a bare `void`.
+  const run = (action: () => Promise<void>): void => {
+    statusError = null;
+    render();
+    action().catch((error: unknown) => {
+      statusError = messageOf(error);
+      render();
+    });
+  };
+
+  const loadDetail = async (project: Project): Promise<void> => {
     const [userOverrides, settings] = await Promise.all([
       readUserOverrides(globalOverridesLocation()),
       readProjectSettings(project.path),
     ]);
 
-    const [matrix] = computeMatrix({
-      skills: skills.map((skill) => skill.name),
+    detailUserOverrides = userOverrides;
+    detailSettings = settings;
+    [detailMatrix] = computeMatrix({
+      skills: skillNames,
       userOverrides,
       projects: [settings],
       postures: {},
     });
 
-    fillDetail({ renderer, detailView, skills, matrix });
+    fillDetail({ detailView, skills, matrix: detailMatrix });
+  };
+
+  const openDetail = async (project: Project): Promise<void> => {
+    await loadDetail(project);
 
     detailProject = project;
     mode = "detail";
     render();
+  };
+
+  const toggleSelected = async (): Promise<void> => {
+    if (!detailSettings || !detailProject) {
+      return;
+    }
+
+    const skill = skills[detailView.getSelectedIndex()];
+    if (!skill) {
+      return;
+    }
+
+    const current = detailMatrix?.states[skill.name] ?? "off";
+    const value: EffectiveState = current === "on" ? "off" : "on";
+
+    const { fileWrites } = applyToggle(
+      { userOverrides: detailUserOverrides, project: detailSettings },
+      skill.name,
+      value,
+    );
+
+    await Promise.all(fileWrites.map(writeProjectLocalOverrides));
+    await loadDetail(detailProject);
   };
 
   render();
@@ -132,8 +195,22 @@ export async function runApp(): Promise<void> {
       if (key.name === "return") {
         const project = projects[projectsView.getSelectedIndex()];
         if (project) {
-          void openDetail(project);
+          run(() => openDetail(project));
         }
+      }
+    }
+
+    if (mode === "detail") {
+      if (key.name === "up" || key.name === "k") {
+        detailView.moveUp();
+      }
+
+      if (key.name === "down" || key.name === "j") {
+        detailView.moveDown();
+      }
+
+      if (key.name === "space" || key.name === "t") {
+        run(toggleSelected);
       }
     }
   });
@@ -141,14 +218,23 @@ export async function runApp(): Promise<void> {
   renderer.start();
 }
 
+function messageOf(error: unknown): string {
+  return error instanceof Error ? error.message : String(error);
+}
+
 function headerFor(opts: {
   mode: Mode;
   projects: Project[];
   skills: Skill[];
   detailProject: Project | null;
+  statusError: string | null;
 }): string {
+  if (opts.statusError) {
+    return `⚠ ${opts.statusError}`;
+  }
+
   if (opts.mode === "detail") {
-    return `${opts.detailProject?.name ?? "project"}   —   esc: back · q: quit`;
+    return `${opts.detailProject?.name ?? "project"}   —   space: toggle · esc: back · q: quit`;
   }
 
   if (opts.mode === "skills") {
@@ -169,43 +255,18 @@ function projectSelect(renderer: Renderer, projects: Project[]): SelectRenderabl
 }
 
 function fillDetail(opts: {
-  renderer: Renderer;
-  detailView: ScrollBoxRenderable;
+  detailView: SelectRenderable;
   skills: Skill[];
   matrix: ProjectMatrix | undefined;
 }): void {
-  for (const child of opts.detailView.getChildren()) {
-    opts.detailView.remove(child.id);
-  }
+  const selected = opts.detailView.getSelectedIndex();
 
-  for (const skill of opts.skills) {
-    const state = STATE[opts.matrix?.states[skill.name] ?? "off"];
+  opts.detailView.options = opts.skills.map((skill) => ({
+    name: skill.name,
+    description: STATE[opts.matrix?.states[skill.name] ?? "off"].label,
+  }));
 
-    const row = new BoxRenderable(opts.renderer, {
-      id: `detail-${skill.name}`,
-      flexDirection: "row",
-      width: "100%",
-    });
-
-    row.add(
-      new TextRenderable(opts.renderer, {
-        id: `detail-name-${skill.name}`,
-        content: skill.name,
-        fg: "#e5e7eb",
-        flexGrow: 1,
-      }),
-    );
-
-    row.add(
-      new TextRenderable(opts.renderer, {
-        id: `detail-state-${skill.name}`,
-        content: state.label,
-        fg: state.fg,
-      }),
-    );
-
-    opts.detailView.add(row);
-  }
+  opts.detailView.setSelectedIndex(selected);
 }
 
 function skillList(renderer: Renderer, skills: Skill[]): ScrollBoxRenderable {
