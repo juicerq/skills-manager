@@ -1,0 +1,86 @@
+import { afterEach, expect, test } from "bun:test";
+import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import {
+  globalOverridesLocation,
+  readProjectSettings,
+  readUserOverrides,
+} from "@/overrides-engine-io";
+
+const created: string[] = [];
+
+afterEach(async () => {
+  await Promise.all(created.splice(0).map((dir) => rm(dir, { recursive: true, force: true })));
+});
+
+async function tmpRoot(): Promise<string> {
+  const root = await mkdtemp(join(tmpdir(), "overrides-io-"));
+  created.push(root);
+
+  return root;
+}
+
+async function writeSettings(file: string, content: unknown): Promise<void> {
+  await mkdir(join(file, ".."), { recursive: true });
+  await writeFile(file, JSON.stringify(content));
+}
+
+test("reads skillOverrides from user settings, ignoring unrelated keys", async () => {
+  const root = await tmpRoot();
+  const userSettings = join(root, "settings.json");
+  await writeSettings(userSettings, {
+    model: "opus",
+    permissions: { defaultMode: "auto" },
+    skillOverrides: { "apply-code": "on", "grill-me": "off" },
+  });
+
+  const overrides = await readUserOverrides({ userSettings });
+
+  expect(overrides).toEqual({ "apply-code": "on", "grill-me": "off" });
+});
+
+test("returns null when the user settings file is missing or has no skillOverrides", async () => {
+  const root = await tmpRoot();
+
+  const missing = await readUserOverrides({ userSettings: join(root, "settings.json") });
+  expect(missing).toBeNull();
+
+  const noOverrides = join(root, "bare.json");
+  await writeSettings(noOverrides, { model: "opus" });
+  expect(await readUserOverrides({ userSettings: noOverrides })).toBeNull();
+});
+
+test("reads both project settings files into their precedence layers", async () => {
+  const root = await tmpRoot();
+  const claudeDir = join(root, ".claude");
+  await writeSettings(join(claudeDir, "settings.json"), {
+    skillOverrides: { "apply-code": "name-only" },
+  });
+  await writeSettings(join(claudeDir, "settings.local.json"), {
+    extraKey: true,
+    skillOverrides: { "apply-code": "on" },
+  });
+
+  const settings = await readProjectSettings(root);
+
+  expect(settings).toEqual({
+    path: root,
+    project: { "apply-code": "name-only" },
+    local: { "apply-code": "on" },
+  });
+});
+
+test("leaves absent project layers as null", async () => {
+  const root = await tmpRoot();
+
+  const settings = await readProjectSettings(root);
+
+  expect(settings).toEqual({ path: root, project: null, local: null });
+});
+
+test("globalOverridesLocation points at the user's ~/.claude/settings.json", () => {
+  const location = globalOverridesLocation();
+
+  expect(location.userSettings.endsWith("/.claude/settings.json")).toBe(true);
+});

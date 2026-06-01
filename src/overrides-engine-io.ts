@@ -1,0 +1,45 @@
+import { homedir } from "node:os";
+import { join } from "node:path";
+import { type } from "arktype";
+import { OverrideValueSchema, type ProjectSettings, type SkillOverrides } from "@/overrides-engine";
+
+const SettingsSchema = type({
+  "+": "delete",
+  "skillOverrides?": { "[string]": OverrideValueSchema },
+});
+
+export type OverridesLocation = {
+  userSettings: string;
+};
+
+export function globalOverridesLocation(): OverridesLocation {
+  return {
+    userSettings: join(homedir(), ".claude", "settings.json"),
+  };
+}
+
+export async function readUserOverrides(location: OverridesLocation): Promise<SkillOverrides | null> {
+  return readOverrides(location.userSettings);
+}
+
+export async function readProjectSettings(projectPath: string): Promise<ProjectSettings> {
+  const claudeDir = join(projectPath, ".claude");
+
+  const [project, local] = await Promise.all([
+    readOverrides(join(claudeDir, "settings.json")),
+    readOverrides(join(claudeDir, "settings.local.json")),
+  ]);
+
+  return { path: projectPath, project, local };
+}
+
+async function readOverrides(file: string): Promise<SkillOverrides | null> {
+  const handle = Bun.file(file);
+  if (!(await handle.exists())) {
+    return null;
+  }
+
+  const settings = SettingsSchema.assert(await handle.json());
+
+  return settings.skillOverrides ?? null;
+}
