@@ -76,6 +76,8 @@ type LedgerSort = "perm" | "body" | "proj" | "name";
 
 type LedgerRow = { skill: Skill; activeProjects: number; permanent: number };
 
+type ProjectCost = { permanent: number; active: number };
+
 // Palette lifted verbatim from the jubby renderer theme — a CRT phosphor look:
 // pure-black ground, a single emerald accent, warm-grey text, salmon for errors.
 const C = {
@@ -223,7 +225,7 @@ export async function runApp(): Promise<void> {
     selectedDescriptionColor: C.accentDim,
   } as const;
 
-  const projectsView = projectSelect(renderer, projects, listStyle);
+  const projectsView = projectSelect(renderer, listStyle);
   const skillsView = new SelectRenderable(renderer, { id: "skills", options: [], ...listStyle });
   // The skills view stacks a totals HUD over the list: the headline number is the
   // context you pay for in every invocation regardless of whether a skill is used.
@@ -237,6 +239,17 @@ export async function runApp(): Promise<void> {
   skillsLedger.add(ledgerHud);
   skillsLedger.add(skillsView);
   const detailView = new SelectRenderable(renderer, { id: "detail", options: [], ...listStyle });
+  // Detail mirrors the skills ledger: a per-project totals HUD stacked over the
+  // skill list, showing the context this one project always pays for.
+  const detailHud = new TextRenderable(renderer, { id: "detail-hud", flexShrink: 0, marginBottom: 1 });
+  const detailLedger = new BoxRenderable(renderer, {
+    id: "detail-ledger",
+    flexDirection: "column",
+    width: "100%",
+    flexGrow: 1,
+  });
+  detailLedger.add(detailHud);
+  detailLedger.add(detailView);
   const postureView = new TextRenderable(renderer, { id: "posture", fg: C.fg, flexGrow: 1 });
   const reconcileView = new SelectRenderable(renderer, { id: "reconcile", options: [], ...listStyle });
   const diffView = new TextRenderable(renderer, { id: "diff", fg: C.fg, flexGrow: 1 });
@@ -288,7 +301,7 @@ export async function runApp(): Promise<void> {
 
   panel.add(projectsView);
   panel.add(skillsLedger);
-  panel.add(detailView);
+  panel.add(detailLedger);
   panel.add(postureView);
   panel.add(reconcileView);
   panel.add(diffView);
@@ -330,11 +343,14 @@ export async function runApp(): Promise<void> {
   let ledgerBase: LedgerRow[] = [];
   let ledgerRows: LedgerRow[] = [];
   let ledgerSort: LedgerSort = "perm";
+  // Per-project permanent cost, keyed by project path: the always-loaded
+  // description weight of every skill whose effective state is `on` there.
+  let projectCosts = new Map<string, ProjectCost>();
 
   const render = (): void => {
     projectsView.visible = mode === "projects";
     skillsLedger.visible = mode === "skills";
-    detailView.visible = mode === "detail";
+    detailLedger.visible = mode === "detail";
     postureView.visible = mode === "posture";
     reconcileView.visible = mode === "reconcile";
     diffView.visible = mode === "diff";
@@ -379,6 +395,42 @@ export async function runApp(): Promise<void> {
     skillNames = skills.map((skill) => skill.name);
   };
 
+  // Cost per project is the same matrix the skills ledger reads, summed row-wise
+  // instead of column-wise. Recomputed from disk on every entry so a toggle made
+  // in detail is reflected the moment the projects list comes back.
+  const loadProjectCosts = async (): Promise<void> => {
+    const [overrides, settings] = await Promise.all([
+      readUserOverrides(globalOverridesLocation()),
+      Promise.all(projects.map((project) => readProjectSettings(project.path))),
+    ]);
+
+    const matrix = computeMatrix({ skills: skillNames, userOverrides: overrides, projects: settings });
+    const descByName = new Map(skills.map((skill) => [skill.name, skill.tokens.description]));
+
+    projectCosts = new Map(
+      matrix.map((entry) => {
+        let permanent = 0;
+        let active = 0;
+        for (const [skill, state] of Object.entries(entry.states)) {
+          if (state === "on") {
+            permanent += descByName.get(skill) ?? 0;
+            active += 1;
+          }
+        }
+
+        return [entry.path, { permanent, active }];
+      }),
+    );
+  };
+
+  const enterProjects = async (): Promise<void> => {
+    await loadProjectCosts();
+    fillProjects(projectsView, projects, projectCosts);
+
+    mode = "projects";
+    render();
+  };
+
   const loadDetail = async (project: Project): Promise<void> => {
     const [userOverrides, settings] = await Promise.all([
       readUserOverrides(globalOverridesLocation()),
@@ -393,6 +445,7 @@ export async function runApp(): Promise<void> {
       projects: [settings],
     });
 
+    detailHud.content = detailHudContent({ skills, matrix: detailMatrix });
     fillDetail({ detailView, skills, matrix: detailMatrix });
   };
 
@@ -627,7 +680,8 @@ export async function runApp(): Promise<void> {
   const reloadProjects = async (): Promise<void> => {
     toolConfig = await readConfig(configPath);
     projects = await discoverProjects(discoveryConfigFrom(toolConfig));
-    fillProjects(projectsView, projects);
+    await loadProjectCosts();
+    fillProjects(projectsView, projects, projectCosts);
   };
 
   const togglePin = async (): Promise<void> => {
@@ -696,6 +750,9 @@ export async function runApp(): Promise<void> {
     currentFinding = null;
     await enterReconcile(detailProject);
   };
+
+  await loadProjectCosts();
+  fillProjects(projectsView, projects, projectCosts);
 
   render();
 
@@ -787,8 +844,7 @@ export async function runApp(): Promise<void> {
 
     if (key.name === "escape") {
       if (mode === "detail") {
-        mode = "projects";
-        render();
+        run(enterProjects);
         return;
       }
 
@@ -833,8 +889,7 @@ export async function runApp(): Promise<void> {
         bridgedReturn = null;
         run(() => enterSkills(null));
       } else {
-        mode = "projects";
-        render();
+        run(enterProjects);
       }
 
       return;
@@ -1201,16 +1256,8 @@ function createForm(
   return view;
 }
 
-function projectSelect(
-  renderer: Renderer,
-  projects: Project[],
-  style: Record<string, unknown>,
-): SelectRenderable {
-  return new SelectRenderable(renderer, {
-    id: "projects",
-    ...style,
-    options: projects.map((project) => ({ name: project.name, description: project.path })),
-  });
+function projectSelect(renderer: Renderer, style: Record<string, unknown>): SelectRenderable {
+  return new SelectRenderable(renderer, { id: "projects", ...style, options: [] });
 }
 
 function discoveryConfigFrom(config: ToolConfig): DiscoveryConfig {
@@ -1222,12 +1269,28 @@ function discoveryConfigFrom(config: ToolConfig): DiscoveryConfig {
   };
 }
 
-function fillProjects(view: SelectRenderable, projects: Project[]): void {
+function fillProjects(
+  view: SelectRenderable,
+  projects: Project[],
+  costs: Map<string, ProjectCost>,
+): void {
   const selected = view.getSelectedIndex();
 
-  view.options = projects.map((project) => ({ name: project.name, description: project.path }));
+  view.options = projects.map((project) => ({
+    name: project.name,
+    description: projectRowText({ project, cost: costs.get(project.path) }),
+  }));
 
   view.setSelectedIndex(Math.min(selected, Math.max(projects.length - 1, 0)));
+}
+
+// Each project row leads with its permanent context bill — the always-loaded
+// description weight of its `on` skills — then the count and the path it lives at.
+function projectRowText(opts: { project: Project; cost: ProjectCost | undefined }): string {
+  const perm = `${fmtTokens(opts.cost?.permanent ?? 0)} perm`.padStart(10);
+  const reach = `${opts.cost?.active ?? 0} skills`.padStart(9);
+
+  return `${perm} · ${reach} · ${opts.project.path}`;
 }
 
 function fillReconcile(view: SelectRenderable, findings: Finding[]): void {
@@ -1272,10 +1335,25 @@ function fillDetail(opts: {
 
   opts.detailView.options = opts.skills.map((skill) => ({
     name: skill.name,
-    description: STATE[opts.matrix?.states[skill.name] ?? "off"].label,
+    description: detailRowText({ skill, state: opts.matrix?.states[skill.name] ?? "off" }),
   }));
 
   opts.detailView.setSelectedIndex(selected);
+}
+
+// A detail row keeps the on/off glyph (descriptions render as one flat colour, so
+// the glyph is what carries state), then the weight bar and the raw split. Only an
+// `on` skill's description is actually loaded in this project; the glyph says which.
+function detailRowText(opts: { skill: Skill; state: EffectiveState }): string {
+  const label = STATE[opts.state].label.padEnd(22);
+  const bar = weightBar({
+    description: opts.skill.tokens.description,
+    body: opts.skill.tokens.bodyAndReferences,
+    width: 12,
+  });
+  const raw = `d~${fmtTokens(opts.skill.tokens.description)} b~${fmtTokens(opts.skill.tokens.bodyAndReferences)}`;
+
+  return `${label} ▕${bar}▏ ${raw}`;
 }
 
 // Reads the matrix column-wise into "which projects use skill X". Only a fully-on
@@ -1350,23 +1428,41 @@ function ledgerHudContent(opts: { rows: LedgerRow[]; sort: LedgerSort }): Styled
   const activations = opts.rows.reduce((sum, row) => sum + row.activeProjects, 0);
   const top = opts.rows.reduce((heaviest, row) => (row.permanent > heaviest.permanent ? row : heaviest));
 
-  const stat = (label: string, value: string): TextChunk[] => [
-    fg(C.muted)(`${label} `),
-    bold(fg(C.accent)(value)),
-  ];
-  const sep = fg(C.dim)("     ");
+  return new StyledText([
+    ...hudStat("Σ sempre carregada", `${fmtTokens(totalPermanent)} tok`),
+    HUD_SEP,
+    ...hudStat("skills", `${opts.rows.length}`),
+    fg(C.dim)(` (${own} own / ${opts.rows.length - own} ext)`),
+    HUD_SEP,
+    ...hudStat("ativações", `${activations}`),
+    fg(C.fg)("\n"),
+    ...hudStat("mais pesada", `${top.skill.name} ${fmtTokens(top.permanent)}`),
+    HUD_SEP,
+    ...hudStat("ordenado por", SORT_LABEL[opts.sort]),
+  ]);
+}
+
+const HUD_SEP = fg(C.dim)("     ");
+
+function hudStat(label: string, value: string): TextChunk[] {
+  return [fg(C.muted)(`${label} `), bold(fg(C.accent)(value))];
+}
+
+// The per-project totals banner. The headline is the context this single project
+// always pays for — the description weight of its `on` skills — paired with the
+// body+references it would only pay on invocation.
+function detailHudContent(opts: { skills: Skill[]; matrix: ProjectMatrix | undefined }): StyledText {
+  const states = opts.matrix?.states ?? {};
+  const onSkills = opts.skills.filter((skill) => states[skill.name] === "on");
+  const permanent = onSkills.reduce((sum, skill) => sum + skill.tokens.description, 0);
+  const onDemand = onSkills.reduce((sum, skill) => sum + skill.tokens.bodyAndReferences, 0);
 
   return new StyledText([
-    ...stat("Σ sempre carregada", `${fmtTokens(totalPermanent)} tok`),
-    sep,
-    ...stat("skills", `${opts.rows.length}`),
-    fg(C.dim)(` (${own} own / ${opts.rows.length - own} ext)`),
-    sep,
-    ...stat("ativações", `${activations}`),
-    fg(C.fg)("\n"),
-    ...stat("mais pesada", `${top.skill.name} ${fmtTokens(top.permanent)}`),
-    sep,
-    ...stat("ordenado por", SORT_LABEL[opts.sort]),
+    ...hudStat("Σ sempre carregada", `${fmtTokens(permanent)} tok`),
+    HUD_SEP,
+    ...hudStat("skills on", `${onSkills.length}/${opts.skills.length}`),
+    HUD_SEP,
+    ...hudStat("body sob demanda", `${fmtTokens(onDemand)} tok`),
   ]);
 }
 
