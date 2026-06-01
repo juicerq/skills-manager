@@ -7,6 +7,7 @@ import {
   readProjectSettings,
   readUserOverrides,
   writeProjectLocalOverrides,
+  writeUserOverrides,
 } from "@/overrides-engine-io";
 
 const created: string[] = [];
@@ -108,6 +109,33 @@ test("preserves unrelated keys already present in the local settings file", asyn
     model: "opus",
     permissions: { defaultMode: "auto" },
     skillOverrides: { a: "on", b: "off" },
+  });
+});
+
+test("writes user-level overrides as the complete object, creating the file on demand", async () => {
+  const root = await tmpRoot();
+  const userSettings = join(root, ".claude", "settings.json");
+
+  await writeUserOverrides({ userSettings }, { skillOverrides: { a: "off", b: "on" } });
+
+  expect(await readUserOverrides({ userSettings })).toEqual({ a: "off", b: "on" });
+});
+
+test("preserves unrelated keys when writing user-level overrides", async () => {
+  const root = await tmpRoot();
+  const userSettings = join(root, "settings.json");
+  await writeSettings(userSettings, {
+    model: "opus",
+    permissions: { defaultMode: "auto" },
+    skillOverrides: { a: "on" },
+  });
+
+  await writeUserOverrides({ userSettings }, { skillOverrides: { a: "off", b: "on" } });
+
+  expect(await Bun.file(userSettings).json()).toEqual({
+    model: "opus",
+    permissions: { defaultMode: "auto" },
+    skillOverrides: { a: "off", b: "on" },
   });
 });
 

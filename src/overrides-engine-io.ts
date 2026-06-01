@@ -7,6 +7,7 @@ import {
   OverrideValueSchema,
   type ProjectSettings,
   type SkillOverrides,
+  type UserOverridesWrite,
 } from "@/overrides-engine";
 
 const SettingsSchema = type({
@@ -37,6 +38,18 @@ export async function readProjectSettings(projectPath: string): Promise<ProjectS
   ]);
 
   return { path: projectPath, project, local };
+}
+
+export async function writeUserOverrides(
+  location: OverridesLocation,
+  write: UserOverridesWrite,
+): Promise<void> {
+  await mkdir(join(location.userSettings, ".."), { recursive: true });
+
+  const existing = await readRawSettings(location.userSettings);
+  const next = { ...existing, skillOverrides: write.skillOverrides };
+
+  await Bun.write(location.userSettings, `${JSON.stringify(next, null, 2)}\n`);
 }
 
 export async function writeProjectLocalOverrides(write: LocalOverridesWrite): Promise<void> {

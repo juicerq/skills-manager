@@ -18,7 +18,6 @@ export type MatrixInputs = {
   skills: string[];
   userOverrides: SkillOverrides | null;
   projects: ProjectSettings[];
-  postures: Record<string, Posture>;
 };
 
 export type ProjectMatrix = {
@@ -40,15 +39,24 @@ export type ToggleResult = {
   fileWrites: LocalOverridesWrite[];
 };
 
+export type UserOverridesWrite = {
+  skillOverrides: SkillOverrides;
+};
+
+export type PostureResult = {
+  fileWrites: UserOverridesWrite[];
+};
+
 export function applyToggle(
   inputs: ToggleInputs,
   skill: string,
   value: EffectiveState,
 ): ToggleResult {
-  // skillOverrides is replaced wholesale across the cascade, so the project's
-  // local file must restate every override that should survive — never a delta.
-  // Seed from whichever layer currently defines the effective object so the
-  // toggle keeps all of the user's other overrides instead of dropping them.
+  // skillOverrides merges per-key across the cascade (verified in slice 05), so
+  // un-restated keys survive via fall-through to lower layers. Seeding the local
+  // file from whichever layer currently defines it and adding the toggled key
+  // therefore keeps every other override intact — and writing the fuller object
+  // stays safe, since restating a key with its fall-through value is a no-op.
   const base = inputs.project.local ?? inputs.project.project ?? inputs.userOverrides ?? {};
   const skillOverrides: SkillOverrides = { ...base, [skill]: value };
 
@@ -57,18 +65,47 @@ export function applyToggle(
   };
 }
 
+export function applyPosture(
+  userOverrides: SkillOverrides | null,
+  skill: string,
+  posture: Posture,
+): PostureResult {
+  // The user-level override value records the posture decision (the source of
+  // truth): opt-in persists "off" (hidden until a project enables it), always-on
+  // persists "on" (visible everywhere). Restating the whole object keeps the
+  // wholesale-merge safeguard and stops the skill reading as undecided.
+  const value: EffectiveState = posture === "opt-in" ? "off" : "on";
+  const skillOverrides: SkillOverrides = { ...(userOverrides ?? {}), [skill]: value };
+
+  return {
+    fileWrites: [{ skillOverrides }],
+  };
+}
+
+// A skill's user-level override value encodes its recorded posture:
+//   "off"   -> opt-in     (hidden by default; enabled per project)
+//   "on"    -> always-on  (visible everywhere)
+//   absent  -> undecided  (a newly-detected skill, not yet classified)
+export function derivePosture(userOverrides: SkillOverrides | null, skill: string): Posture | null {
+  const value = userOverrides?.[skill];
+  if (value === undefined) {
+    return null;
+  }
+
+  return value === "off" ? "opt-in" : "always-on";
+}
+
+export function undecidedSkills(userOverrides: SkillOverrides | null, skills: string[]): string[] {
+  return skills.filter((skill) => userOverrides?.[skill] === undefined);
+}
+
 export function computeMatrix(inputs: MatrixInputs): ProjectMatrix[] {
   return inputs.projects.map((project) => ({
     path: project.path,
     states: Object.fromEntries(
       inputs.skills.map((skill) => [
         skill,
-        resolveState({
-          skill,
-          project,
-          userOverrides: inputs.userOverrides,
-          posture: inputs.postures[skill],
-        }),
+        resolveState({ skill, project, userOverrides: inputs.userOverrides }),
       ]),
     ),
   }));
@@ -78,24 +115,16 @@ function resolveState(opts: {
   skill: string;
   project: ProjectSettings;
   userOverrides: SkillOverrides | null;
-  posture: Posture | undefined;
 }): EffectiveState {
-  // skillOverrides is replaced wholesale across the settings cascade (precedence
-  // local > project > user), so the highest layer that defines the object wins
-  // entirely rather than merging per-skill. Verifying this empirically is slice 05.
-  const effective = opts.project.local ?? opts.project.project ?? opts.userOverrides;
-  const explicit = effective?.[opts.skill];
-  if (explicit) {
-    return explicit;
-  }
-
-  return defaultState(opts.posture);
-}
-
-function defaultState(posture: Posture | undefined): EffectiveState {
-  if (posture === "opt-in") {
-    return "off";
-  }
-
-  return "on";
+  // skillOverrides merges per-key across the settings cascade (precedence
+  // local > project > user): for a given skill, the highest layer that defines
+  // that key wins, and a key absent from a higher layer falls through to a lower
+  // one instead of being dropped. Verified empirically in slice 05. A skill no
+  // layer mentions is unclassified, so opt-in-by-default hides it everywhere.
+  return (
+    opts.project.local?.[opts.skill] ??
+    opts.project.project?.[opts.skill] ??
+    opts.userOverrides?.[opts.skill] ??
+    "off"
+  );
 }

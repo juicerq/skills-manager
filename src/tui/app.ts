@@ -7,24 +7,28 @@ import {
   type KeyEvent,
 } from "@opentui/core";
 import {
+  applyPosture,
   applyToggle,
   computeMatrix,
   type EffectiveState,
+  type Posture,
   type ProjectMatrix,
   type ProjectSettings,
   type SkillOverrides,
+  undecidedSkills,
 } from "@/overrides-engine";
 import {
   globalOverridesLocation,
   readProjectSettings,
   readUserOverrides,
   writeProjectLocalOverrides,
+  writeUserOverrides,
 } from "@/overrides-engine-io";
 import { defaultDiscoveryConfig, discoverProjects, type Project } from "@/project-discovery";
 import { globalSkillLocation, listSkills, type Skill } from "@/skill-store";
 
 type Renderer = Awaited<ReturnType<typeof createCliRenderer>>;
-type Mode = "projects" | "skills" | "detail";
+type Mode = "projects" | "skills" | "detail" | "posture";
 
 const BADGE = {
   own: { label: "own", fg: "#7dd3fc" },
@@ -41,10 +45,12 @@ const STATE: Record<EffectiveState, { label: string; fg: string }> = {
 export async function runApp(): Promise<void> {
   let projects: Project[];
   let skills: Skill[];
+  let userOverrides: SkillOverrides | null;
   try {
-    [projects, skills] = await Promise.all([
+    [projects, skills, userOverrides] = await Promise.all([
       discoverProjects(defaultDiscoveryConfig()),
       listSkills(globalSkillLocation()),
+      readUserOverrides(globalOverridesLocation()),
     ]);
   } catch (error) {
     // Discovery and the skills symlink run before the renderer exists, so a
@@ -76,14 +82,19 @@ export async function runApp(): Promise<void> {
     showDescription: true,
     options: [],
   });
+  const postureView = new TextRenderable(renderer, { id: "posture", fg: "#e5e7eb", flexGrow: 1 });
 
   root.add(header);
   root.add(projectsView);
   root.add(skillsView);
   root.add(detailView);
+  root.add(postureView);
   renderer.root.add(root);
 
-  let mode: Mode = "projects";
+  // A skill with no posture decision recorded at the user level is newly detected;
+  // classify each before showing the rest of the tool, never silently auto-off.
+  const postureQueue = undecidedSkills(userOverrides, skillNames);
+  let mode: Mode = postureQueue.length > 0 ? "posture" : "projects";
   let detailProject: Project | null = null;
   let detailUserOverrides: SkillOverrides | null = null;
   let detailSettings: ProjectSettings | null = null;
@@ -94,6 +105,9 @@ export async function runApp(): Promise<void> {
     projectsView.visible = mode === "projects";
     skillsView.visible = mode === "skills";
     detailView.visible = mode === "detail";
+    postureView.visible = mode === "posture";
+    const pending = postureQueue[0];
+    postureView.content = pending ? posturePromptFor(pending, postureQueue.length) : "";
     header.content = headerFor({ mode, projects, skills, detailProject, statusError });
     header.fg = statusError ? "#f87171" : "#e5e7eb";
   };
@@ -121,7 +135,6 @@ export async function runApp(): Promise<void> {
       skills: skillNames,
       userOverrides,
       projects: [settings],
-      postures: {},
     });
 
     fillDetail({ detailView, skills, matrix: detailMatrix });
@@ -132,6 +145,26 @@ export async function runApp(): Promise<void> {
 
     detailProject = project;
     mode = "detail";
+    render();
+  };
+
+  const decidePosture = async (posture: Posture): Promise<void> => {
+    const skill = postureQueue[0];
+    if (!skill) {
+      return;
+    }
+
+    const [write] = applyPosture(userOverrides, skill, posture).fileWrites;
+    if (write) {
+      await writeUserOverrides(globalOverridesLocation(), write);
+      userOverrides = write.skillOverrides;
+    }
+
+    postureQueue.shift();
+    if (postureQueue.length === 0) {
+      mode = "projects";
+    }
+
     render();
   };
 
@@ -175,6 +208,18 @@ export async function runApp(): Promise<void> {
 
       renderer.destroy();
       process.exit(0);
+    }
+
+    if (mode === "posture") {
+      if (key.name === "o") {
+        run(() => decidePosture("opt-in"));
+      }
+
+      if (key.name === "a") {
+        run(() => decidePosture("always-on"));
+      }
+
+      return;
     }
 
     if (key.name === "tab" && mode !== "detail") {
@@ -233,6 +278,10 @@ function headerFor(opts: {
     return `⚠ ${opts.statusError}`;
   }
 
+  if (opts.mode === "posture") {
+    return "New skill   —   o: opt-in · a: always-on · q: quit";
+  }
+
   if (opts.mode === "detail") {
     return `${opts.detailProject?.name ?? "project"}   —   space: toggle · esc: back · q: quit`;
   }
@@ -242,6 +291,18 @@ function headerFor(opts: {
   }
 
   return `Projects (${opts.projects.length})   —   enter: open · tab: skills · q: quit`;
+}
+
+function posturePromptFor(skill: string, remaining: number): string {
+  return [
+    `New skill detected: ${skill}`,
+    "",
+    "How should it default across your projects?",
+    "  o   opt-in     — hidden everywhere until you enable it per project",
+    "  a   always-on  — visible in every project",
+    "",
+    remaining > 1 ? `${remaining - 1} more to classify` : "last one",
+  ].join("\n");
 }
 
 function projectSelect(renderer: Renderer, projects: Project[]): SelectRenderable {
