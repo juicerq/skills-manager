@@ -1,0 +1,839 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>skills-manager · propostas de layout</title>
+<link rel="preconnect" href="https://fonts.googleapis.com" />
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+<link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:ital,wght@0,400;0,500;0,700;0,800;1,400&family=Martian+Mono:wght@400;500;600;700&display=swap" rel="stylesheet" />
+<style>
+  :root {
+    /* paleta extraída da TUI atual — preto + spring green */
+    --bg:        #07090a;
+    --bg-elev:   #0c0f10;
+    --bg-row:    #0f1314;
+    --line:      #18211f;
+    --line-soft: #121919;
+    --green:     #16e3a0;
+    --green-hi:  #4ff5c2;
+    --green-dim: #0c8a61;
+    --green-deep:#063b2b;
+    --text:      #dfe6e3;
+    --text-2:    #97a39e;
+    --muted:     #59655f;
+    --muted-2:   #3b4541;
+    --sel-text:  #04130d;
+    --warn:      #f0b429;
+    --danger:    #f0556b;
+    --mono: "JetBrains Mono", ui-monospace, monospace;
+    --display: "Martian Mono", "JetBrains Mono", monospace;
+  }
+
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+
+  html, body { height: 100%; }
+
+  body {
+    background:
+      radial-gradient(1200px 700px at 78% -10%, rgba(22,227,160,0.06), transparent 60%),
+      radial-gradient(900px 600px at 10% 110%, rgba(22,227,160,0.04), transparent 55%),
+      var(--bg);
+    color: var(--text);
+    font-family: var(--mono);
+    font-size: 13px;
+    line-height: 1.45;
+    -webkit-font-smoothing: antialiased;
+    overflow-x: hidden;
+    padding: 28px 22px 96px;
+  }
+
+  /* sutil scanline / grão de CRT */
+  body::after {
+    content: "";
+    position: fixed; inset: 0;
+    pointer-events: none;
+    background-image: repeating-linear-gradient(
+      to bottom, rgba(255,255,255,0.012) 0 1px, transparent 1px 3px);
+    mix-blend-mode: overlay;
+    opacity: .5;
+    z-index: 999;
+  }
+
+  .page-head {
+    max-width: 1320px;
+    margin: 0 auto 22px;
+    display: flex;
+    align-items: baseline;
+    justify-content: space-between;
+    gap: 24px;
+    flex-wrap: wrap;
+  }
+  .page-head h1 {
+    font-family: var(--display);
+    font-weight: 700;
+    font-size: 15px;
+    letter-spacing: .22em;
+    text-transform: uppercase;
+    color: var(--text);
+  }
+  .page-head h1 b { color: var(--green); }
+  .page-head p {
+    color: var(--muted);
+    font-size: 12px;
+    max-width: 560px;
+  }
+
+  /* ---------- moldura de terminal ---------- */
+  .frame {
+    max-width: 1320px;
+    margin: 0 auto 30px;
+    background: var(--bg-elev);
+    border: 1px solid var(--line);
+    border-radius: 8px;
+    overflow: hidden;
+    box-shadow: 0 0 0 1px rgba(0,0,0,.4), 0 30px 80px -40px rgba(0,0,0,.9);
+  }
+
+  /* barra de status superior (igual à TUI) */
+  .topbar {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    height: 30px;
+    padding: 0 14px;
+    background: #05070700;
+    border-bottom: 1px solid var(--line-soft);
+    font-size: 11.5px;
+  }
+  .tab {
+    color: var(--text-2);
+    padding: 1px 8px;
+    border-radius: 3px;
+    letter-spacing: .04em;
+  }
+  .tab .n { color: var(--muted); margin-right: 5px; }
+  .tab.active { background: #d9ded9; color: #05201700; color: #061611; }
+  .tab.active .n { color: #0a3a2b; }
+  .topbar .spacer { flex: 1; }
+  .topbar .path { color: var(--green-dim); }
+  .topbar .clock { color: var(--muted); margin-left: 14px; }
+
+  /* wordmark + breadcrumb */
+  .brandbar {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 9px 16px;
+    border-bottom: 1px solid var(--line);
+  }
+  .wordmark {
+    font-family: var(--display);
+    font-weight: 700;
+    font-size: 13px;
+    letter-spacing: .2em;
+  }
+  .wordmark b { color: var(--green); }
+  .wordmark .dim { color: var(--muted); }
+  .wordmark .caret { color: var(--green); animation: blink 1.1s steps(1) infinite; }
+  @keyframes blink { 50% { opacity: 0; } }
+  .crumb { color: var(--muted); font-size: 11.5px; letter-spacing: .03em; }
+  .crumb b { color: var(--green); }
+  .crumb .sep { color: var(--muted-2); margin: 0 6px; }
+
+  /* corpo do mockup com altura fixa estilo tela */
+  .screen { height: 560px; display: flex; flex-direction: column; }
+
+  /* barra de atalhos inferior */
+  .keybar {
+    display: flex;
+    gap: 26px;
+    padding: 9px 16px;
+    border-top: 1px solid var(--line);
+    font-size: 11.5px;
+    color: var(--text-2);
+    flex-wrap: wrap;
+  }
+  .keybar .k { color: var(--green); font-weight: 700; margin-right: 6px; }
+  .keybar .grp { white-space: nowrap; }
+
+  .section-tag {
+    font-family: var(--display);
+    font-size: 10.5px;
+    letter-spacing: .18em;
+    color: var(--green);
+    text-transform: uppercase;
+  }
+
+  /* utilitário: barra de tokens */
+  .tbar {
+    height: 6px;
+    border-radius: 2px;
+    background: var(--line);
+    overflow: hidden;
+    display: flex;
+  }
+  .tbar .desc { background: linear-gradient(90deg, var(--green), var(--green-hi)); }
+  .tbar .body { background: var(--green-deep); }
+
+  .dot { width: 7px; height: 7px; border-radius: 50%; display: inline-block; }
+  .dot.on { background: var(--green); box-shadow: 0 0 6px rgba(22,227,160,.6); }
+  .dot.off { background: transparent; border: 1px solid var(--muted-2); }
+
+  .badge {
+    font-size: 9.5px;
+    letter-spacing: .08em;
+    text-transform: uppercase;
+    padding: 1px 6px;
+    border-radius: 3px;
+    border: 1px solid var(--line);
+    color: var(--text-2);
+  }
+  .badge.own  { color: var(--green); border-color: var(--green-deep); }
+  .badge.ext  { color: var(--warn); border-color: #4a3a10; }
+
+  /* =====================================================================
+     OPÇÃO 1 — SPLIT WORKBENCH (master / detail em 3 colunas)
+     ===================================================================== */
+  .wb { display: grid; grid-template-columns: 232px 1fr 300px; flex: 1; min-height: 0; }
+  .wb > div { min-height: 0; overflow: hidden; display: flex; flex-direction: column; }
+  .wb .col-projects { border-right: 1px solid var(--line); }
+  .wb .col-detail   { border-left: 1px solid var(--line); background: #090c0c; }
+  .col-head {
+    display: flex; align-items: center; justify-content: space-between;
+    padding: 10px 14px 8px;
+  }
+  .col-head .count { color: var(--muted); font-size: 11px; }
+  .col-scroll { overflow: auto; flex: 1; padding: 0 6px 10px; }
+
+  .proj {
+    padding: 7px 10px; border-radius: 4px; cursor: default;
+    display: flex; align-items: center; gap: 8px;
+  }
+  .proj .nm { color: var(--text-2); }
+  .proj .cnt { margin-left: auto; color: var(--muted); font-size: 10.5px; }
+  .proj.sel { background: var(--bg-row); }
+  .proj.sel .nm { color: var(--text); }
+  .proj.active-row { background: var(--green); }
+  .proj.active-row .nm,
+  .proj.active-row .cnt,
+  .proj.active-row .pin { color: var(--sel-text); }
+  .proj .pin { color: var(--green); font-size: 10px; }
+
+  .skillrow {
+    padding: 8px 12px; border-radius: 5px;
+    display: grid; grid-template-columns: 16px 1fr auto; gap: 10px; align-items: center;
+  }
+  .skillrow + .skillrow { margin-top: 2px; }
+  .skillrow:hover { background: var(--bg-row); }
+  .skillrow.sel { background: var(--bg-row); box-shadow: inset 2px 0 0 var(--green); }
+  .skillrow .nm { color: var(--text); }
+  .skillrow.off .nm { color: var(--muted); }
+  .skillrow .meta { color: var(--muted); font-size: 10.5px; }
+  .skillrow .w { width: 92px; }
+  .toggle {
+    font-size: 10px; letter-spacing: .1em; text-transform: uppercase;
+    color: var(--green); width: 30px; text-align: right;
+  }
+  .skillrow.off .toggle { color: var(--muted-2); }
+
+  .detail-pad { padding: 14px 16px; overflow: auto; }
+  .detail-name { font-size: 15px; color: var(--text); margin-bottom: 2px; }
+  .detail-desc { color: var(--text-2); font-size: 12px; margin: 10px 0 16px; }
+  .kv { display: flex; justify-content: space-between; padding: 5px 0; border-bottom: 1px dashed var(--line); font-size: 11.5px; }
+  .kv .k { color: var(--muted); }
+  .kv .v { color: var(--text); }
+  .kv .v.green { color: var(--green); }
+  .stat-block { margin: 16px 0; }
+  .stat-block .lbl { color: var(--muted); font-size: 10.5px; letter-spacing: .1em; text-transform: uppercase; margin-bottom: 6px; }
+  .big-num { font-family: var(--display); font-size: 26px; color: var(--green); font-weight: 700; }
+  .big-num small { font-size: 11px; color: var(--muted); font-family: var(--mono); font-weight: 400; }
+  .usedin { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 8px; }
+  .usedin span { font-size: 10px; color: var(--text-2); border: 1px solid var(--line); border-radius: 3px; padding: 1px 5px; }
+
+  /* =====================================================================
+     OPÇÃO 2 — TOKEN LEDGER (foco no custo permanente de contexto)
+     ===================================================================== */
+  .ledger { flex: 1; display: flex; flex-direction: column; min-height: 0; }
+  .hud {
+    display: grid; grid-template-columns: repeat(4, 1fr);
+    border-bottom: 1px solid var(--line);
+  }
+  .hud .cell { padding: 14px 18px; border-right: 1px solid var(--line-soft); }
+  .hud .cell:last-child { border-right: none; }
+  .hud .lbl { color: var(--muted); font-size: 10px; letter-spacing: .14em; text-transform: uppercase; }
+  .hud .val { font-family: var(--display); font-weight: 700; font-size: 24px; color: var(--text); margin-top: 4px; }
+  .hud .val.green { color: var(--green); }
+  .hud .val.warn { color: var(--warn); }
+  .hud .sub { color: var(--muted); font-size: 10.5px; margin-top: 2px; }
+
+  .cmdline {
+    display: flex; align-items: center; gap: 10px;
+    padding: 9px 18px; border-bottom: 1px solid var(--line);
+    background: #090c0c;
+  }
+  .cmdline .prompt { color: var(--green); }
+  .cmdline input {
+    flex: 1; background: transparent; border: none; outline: none;
+    color: var(--text); font-family: var(--mono); font-size: 13px;
+  }
+  .cmdline .sortby { color: var(--muted); font-size: 11px; }
+  .cmdline .sortby b { color: var(--green); }
+
+  .ledger-head, .ledger-row {
+    display: grid;
+    grid-template-columns: 20px 200px 1fr 96px 70px;
+    gap: 14px; align-items: center;
+    padding: 8px 18px;
+  }
+  .ledger-head { color: var(--muted); font-size: 10px; letter-spacing: .1em; text-transform: uppercase; border-bottom: 1px solid var(--line-soft); }
+  .ledger-body { overflow: auto; flex: 1; }
+  .ledger-row { border-bottom: 1px solid var(--line-soft); }
+  .ledger-row:hover { background: var(--bg-row); }
+  .ledger-row.sel { background: var(--bg-row); box-shadow: inset 2px 0 0 var(--green); }
+  .ledger-row .nm { color: var(--text); }
+  .ledger-row .nm small { color: var(--muted); margin-left: 8px; font-size: 10px; }
+  .cost-cell { text-align: right; }
+  .cost-cell .perm { color: var(--green); font-weight: 700; }
+  .cost-cell .each { color: var(--muted); font-size: 10px; }
+  .nproj { text-align: right; color: var(--text-2); }
+  .nproj b { color: var(--text); }
+  .ledger-row .barwrap { display: flex; flex-direction: column; gap: 4px; }
+  .ledger-row .barwrap .legend { font-size: 9.5px; color: var(--muted); }
+
+  /* =====================================================================
+     OPÇÃO 3 — ACTIVATION MATRIX (skills × projetos)
+     ===================================================================== */
+  .matrix-wrap { flex: 1; overflow: auto; padding: 4px 0 0; }
+  table.matrix { border-collapse: collapse; width: 100%; font-size: 11.5px; }
+  table.matrix th, table.matrix td { padding: 0; }
+  table.matrix thead th {
+    position: sticky; top: 0; z-index: 3;
+    background: var(--bg-elev);
+    border-bottom: 1px solid var(--line);
+    height: 116px; vertical-align: bottom;
+  }
+  table.matrix thead th .vert {
+    writing-mode: vertical-rl; transform: rotate(180deg);
+    padding: 8px 0 10px; color: var(--text-2); white-space: nowrap;
+    letter-spacing: .05em;
+  }
+  table.matrix thead th.col-active .vert { color: var(--green); }
+  table.matrix thead th.corner {
+    left: 0; z-index: 5; text-align: left; vertical-align: bottom;
+    border-right: 1px solid var(--line);
+  }
+  table.matrix thead th.corner .vert { writing-mode: horizontal-tb; transform: none; }
+  table.matrix tbody th.rowhead {
+    position: sticky; left: 0; z-index: 2;
+    background: var(--bg-elev);
+    text-align: left; padding: 0 14px; height: 30px;
+    border-right: 1px solid var(--line);
+    border-bottom: 1px solid var(--line-soft);
+    color: var(--text); font-weight: 500; white-space: nowrap;
+  }
+  table.matrix tbody th.rowhead .o { color: var(--muted); font-size: 9.5px; margin-left: 8px; }
+  table.matrix tbody tr:hover th.rowhead { color: var(--green-hi); }
+  table.matrix tbody td {
+    height: 30px; text-align: center; border-bottom: 1px solid var(--line-soft);
+    border-right: 1px solid var(--line-soft);
+  }
+  table.matrix tbody tr:hover td { background: rgba(22,227,160,0.03); }
+  table.matrix tbody td.cur { outline: 1px solid var(--green); outline-offset: -2px; background: rgba(22,227,160,0.08); }
+  table.matrix tbody td .cellon { color: var(--green); }
+  table.matrix tbody td .celloff { color: var(--muted-2); }
+  table.matrix tfoot td, table.matrix tfoot th {
+    position: sticky; bottom: 0;
+    background: #090c0c; border-top: 1px solid var(--line);
+    height: 34px; font-size: 10px; color: var(--green); text-align: center;
+  }
+  table.matrix tfoot th.rowhead {
+    left: 0; z-index: 2; text-align: left; padding: 0 14px;
+    color: var(--muted); letter-spacing: .12em; text-transform: uppercase;
+    border-right: 1px solid var(--line);
+  }
+  table.matrix tfoot td.hot { color: var(--warn); }
+
+  /* ---------- switcher flutuante ---------- */
+  .switcher {
+    position: fixed; bottom: 22px; left: 50%; transform: translateX(-50%);
+    display: flex; gap: 6px; padding: 6px;
+    background: rgba(8,11,11,.92); border: 1px solid var(--line);
+    border-radius: 999px; z-index: 1000; backdrop-filter: blur(8px);
+    box-shadow: 0 16px 40px -20px #000;
+  }
+  .switcher button {
+    font-family: var(--mono); font-size: 11.5px; letter-spacing: .04em;
+    color: var(--text-2); background: transparent; border: none; cursor: pointer;
+    padding: 7px 16px; border-radius: 999px; transition: all .15s;
+  }
+  .switcher button .n {
+    display: inline-block; width: 16px; height: 16px; line-height: 16px;
+    border-radius: 4px; text-align: center; margin-right: 8px; font-weight: 700;
+    background: var(--line); color: var(--muted); font-size: 10px;
+  }
+  .switcher button:hover { color: var(--text); }
+  .switcher button.active { background: var(--green); color: var(--sel-text); }
+  .switcher button.active .n { background: rgba(4,19,13,.25); color: var(--sel-text); }
+
+  .opt { display: none; }
+  .opt.show { display: block; animation: fade .3s ease; }
+  @keyframes fade { from { opacity: 0; transform: translateY(6px); } }
+</style>
+</head>
+<body>
+
+<div class="page-head">
+  <h1>SKILLS<b>·</b>MANAGER <span style="color:var(--muted);font-weight:400;letter-spacing:.1em">— propostas de layout</span></h1>
+  <p>Mesma paleta verde-em-preto e linguagem de terminal. UX repensada em torno do que o app faz de fato: controlar o <b style="color:var(--green)">custo permanente de contexto</b> (a <i>description</i> de cada skill é paga em todo projeto ativo).</p>
+</div>
+
+<!-- ============================= OPÇÃO 1 ============================= -->
+<section class="opt show" data-opt="1">
+  <div class="frame">
+    <div class="topbar">
+      <span class="tab"><span class="n">0</span>claude</span>
+      <span class="tab"><span class="n">1</span>root</span>
+      <span class="tab"><span class="n">2</span>front</span>
+      <span class="tab"><span class="n">3</span>api</span>
+      <span class="tab active"><span class="n">4</span>bun</span>
+      <span class="tab"><span class="n">5</span>claude</span>
+      <span class="spacer"></span>
+      <span class="path">~/projects/skills-manager</span>
+      <span class="clock">15:04</span>
+    </div>
+    <div class="brandbar">
+      <span class="wordmark"><b>SKILLS</b><span class="dim">·MANAGER</span><span class="caret">_</span></span>
+      <span class="crumb">workbench <span class="sep">›</span> <b>app</b></span>
+    </div>
+
+    <div class="screen">
+      <div class="wb">
+        <!-- coluna projetos -->
+        <div class="col-projects">
+          <div class="col-head"><span class="section-tag">Projetos</span><span class="count">19</span></div>
+          <div class="col-scroll">
+            <div class="proj active-row"><span class="pin">★</span><span class="nm">app</span><span class="cnt">9 on</span></div>
+            <div class="proj"><span class="nm">skills-manager</span><span class="cnt">14 on</span></div>
+            <div class="proj"><span class="nm">jupe</span><span class="cnt">11 on</span></div>
+            <div class="proj"><span class="nm">jubby</span><span class="cnt">11 on</span></div>
+            <div class="proj"><span class="nm">jui</span><span class="cnt">8 on</span></div>
+            <div class="proj"><span class="nm">projects</span><span class="cnt">11 on</span></div>
+            <div class="proj"><span class="nm">poe</span><span class="cnt">10 on</span></div>
+            <div class="proj"><span class="nm">poke</span><span class="cnt">10 on</span></div>
+            <div class="proj"><span class="nm">swarm</span><span class="cnt">12 on</span></div>
+            <div class="proj"><span class="nm">frogcast</span><span class="cnt">9 on</span></div>
+            <div class="proj"><span class="nm">app-template</span><span class="cnt">13 on</span></div>
+            <div class="proj"><span class="nm">raw-back</span><span class="cnt">7 on</span></div>
+          </div>
+        </div>
+
+        <!-- coluna skills do projeto selecionado -->
+        <div class="col-skills">
+          <div class="col-head"><span class="section-tag">Skills · app</span><span class="count">9 / 28 ativas</span></div>
+          <div class="col-scroll">
+            <div class="skillrow sel">
+              <span class="toggle">on</span>
+              <div><div class="nm">agent-browser</div><div class="meta">desc ~187 · body ~1434</div></div>
+              <div class="w"><div class="tbar"><span class="desc" style="width:12%"></span><span class="body" style="width:88%"></span></div></div>
+            </div>
+            <div class="skillrow">
+              <span class="toggle">on</span>
+              <div><div class="nm">apply-code</div><div class="meta">desc ~56 · body ~3019</div></div>
+              <div class="w"><div class="tbar"><span class="desc" style="width:2%"></span><span class="body" style="width:98%"></span></div></div>
+            </div>
+            <div class="skillrow">
+              <span class="toggle">on</span>
+              <div><div class="nm">arktype</div><div class="meta">desc ~28 · body ~907</div></div>
+              <div class="w"><div class="tbar"><span class="desc" style="width:3%"></span><span class="body" style="width:60%"></span></div></div>
+            </div>
+            <div class="skillrow">
+              <span class="toggle">on</span>
+              <div><div class="nm">as-five</div><div class="meta">desc ~43 · body ~1124</div></div>
+              <div class="w"><div class="tbar"><span class="desc" style="width:4%"></span><span class="body" style="width:74%"></span></div></div>
+            </div>
+            <div class="skillrow">
+              <span class="toggle">on</span>
+              <div><div class="nm">external-integration</div><div class="meta">desc ~42 · body ~583</div></div>
+              <div class="w"><div class="tbar"><span class="desc" style="width:5%"></span><span class="body" style="width:40%"></span></div></div>
+            </div>
+            <div class="skillrow">
+              <span class="toggle">on</span>
+              <div><div class="nm">find-skills</div><div class="meta">desc ~76 · body ~1272</div></div>
+              <div class="w"><div class="tbar"><span class="desc" style="width:6%"></span><span class="body" style="width:84%"></span></div></div>
+            </div>
+            <div class="skillrow off">
+              <span class="toggle">off</span>
+              <div><div class="nm">frontend</div><div class="meta">desc ~43 · body ~641</div></div>
+              <div class="w"><div class="tbar"></div></div>
+            </div>
+            <div class="skillrow">
+              <span class="toggle">on</span>
+              <div><div class="nm">frontend-design</div><div class="meta">desc ~59 · body ~989</div></div>
+              <div class="w"><div class="tbar"><span class="desc" style="width:6%"></span><span class="body" style="width:65%"></span></div></div>
+            </div>
+            <div class="skillrow off">
+              <span class="toggle">off</span>
+              <div><div class="nm">frontend-testing</div><div class="meta">desc ~29 · body ~679</div></div>
+              <div class="w"><div class="tbar"></div></div>
+            </div>
+            <div class="skillrow">
+              <span class="toggle">on</span>
+              <div><div class="nm">grill-me</div><div class="meta">desc ~58 · body ~139</div></div>
+              <div class="w"><div class="tbar"><span class="desc" style="width:9%"></span><span class="body" style="width:9%"></span></div></div>
+            </div>
+          </div>
+        </div>
+
+        <!-- coluna detalhe -->
+        <div class="col-detail">
+          <div class="detail-pad">
+            <div class="section-tag" style="margin-bottom:10px">Detalhe</div>
+            <div class="detail-name">agent-browser</div>
+            <span class="badge own">own</span>
+            <p class="detail-desc">Drive a real browser for web-app testing, login flows, UI verification, clicking through pages, filling forms, taking screenshots…</p>
+
+            <div class="stat-block">
+              <div class="lbl">Custo permanente neste projeto</div>
+              <div class="big-num">187 <small>tok / sempre carregado</small></div>
+            </div>
+
+            <div class="kv"><span class="k">description</span><span class="v green">~187 tok</span></div>
+            <div class="kv"><span class="k">body + refs</span><span class="v">~1434 tok</span></div>
+            <div class="kv"><span class="k">origem</span><span class="v">own</span></div>
+            <div class="kv"><span class="k">caminho</span><span class="v" style="font-size:10px">~/.claude/skills/agent-browser</span></div>
+
+            <div class="stat-block">
+              <div class="lbl">Ativa em 1 projeto</div>
+              <div class="usedin"><span>app</span></div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <div class="keybar">
+      <span class="grp"><span class="k">↑↓</span>navegar</span>
+      <span class="grp"><span class="k">←→</span>coluna</span>
+      <span class="grp"><span class="k">␣</span>toggle</span>
+      <span class="grp"><span class="k">e</span>editar</span>
+      <span class="grp"><span class="k">r</span>reconcile</span>
+      <span class="grp"><span class="k">p</span>pin</span>
+      <span class="grp"><span class="k">/</span>buscar</span>
+      <span class="grp"><span class="k">q</span>sair</span>
+    </div>
+  </div>
+  <p style="max-width:1320px;margin:0 auto;color:var(--muted);font-size:12px">
+    <b style="color:var(--green)">1 · Split Workbench.</b> Master-detail em três colunas — projetos / skills / detalhe — sempre visíveis. Você nunca perde o contexto ao alternar. Toggle inline com barra de peso (verde = description sempre-paga, escuro = body sob-demanda).
+  </p>
+</section>
+
+<!-- ============================= OPÇÃO 2 ============================= -->
+<section class="opt" data-opt="2">
+  <div class="frame">
+    <div class="topbar">
+      <span class="tab"><span class="n">0</span>claude</span>
+      <span class="tab"><span class="n">1</span>root</span>
+      <span class="tab"><span class="n">2</span>front</span>
+      <span class="tab"><span class="n">3</span>api</span>
+      <span class="tab active"><span class="n">4</span>bun</span>
+      <span class="tab"><span class="n">5</span>claude</span>
+      <span class="spacer"></span>
+      <span class="path">~/projects/skills-manager</span>
+      <span class="clock">15:04</span>
+    </div>
+    <div class="brandbar">
+      <span class="wordmark"><b>SKILLS</b><span class="dim">·MANAGER</span><span class="caret">_</span></span>
+      <span class="crumb">ledger <span class="sep">›</span> <b>custo global</b></span>
+    </div>
+
+    <div class="screen">
+      <div class="ledger">
+        <!-- HUD de custo -->
+        <div class="hud">
+          <div class="cell">
+            <div class="lbl">Description sempre carregada</div>
+            <div class="val green">11.4k</div>
+            <div class="sub">tok somados em todos os projetos ativos</div>
+          </div>
+          <div class="cell">
+            <div class="lbl">Skills instaladas</div>
+            <div class="val">28</div>
+            <div class="sub">22 own · 6 external</div>
+          </div>
+          <div class="cell">
+            <div class="lbl">Ativações totais</div>
+            <div class="val">213</div>
+            <div class="sub">pares skill × projeto ligados</div>
+          </div>
+          <div class="cell">
+            <div class="lbl">Maior peso permanente</div>
+            <div class="val warn">find-skills</div>
+            <div class="sub">~76 tok × 18 projetos = 1.37k</div>
+          </div>
+        </div>
+
+        <!-- linha de comando / filtro -->
+        <div class="cmdline">
+          <span class="prompt">❯</span>
+          <input value="" placeholder="filtrar skills…  (try: own  ext  desc>60  used<3)" />
+          <span class="sortby">ordenar: <b>custo permanente ↓</b></span>
+        </div>
+
+        <div class="ledger-head">
+          <span></span>
+          <span>skill</span>
+          <span>peso (desc ▸ sempre · body ▸ sob-demanda)</span>
+          <span class="cost-cell">custo perm.</span>
+          <span class="nproj">projetos</span>
+        </div>
+
+        <div class="ledger-body">
+          <div class="ledger-row sel">
+            <span class="badge ext">ext</span>
+            <span class="nm">find-skills <small>external</small></span>
+            <div class="barwrap">
+              <div class="tbar"><span class="desc" style="width:30%"></span><span class="body" style="width:55%"></span></div>
+              <span class="legend">desc ~76 · body ~1272</span>
+            </div>
+            <span class="cost-cell"><span class="perm">1.37k</span><br><span class="each">76 × 18</span></span>
+            <span class="nproj"><b>18</b>/19</span>
+          </div>
+
+          <div class="ledger-row">
+            <span class="badge own">own</span>
+            <span class="nm">grill-with-docs <small>external</small></span>
+            <div class="barwrap">
+              <div class="tbar"><span class="desc" style="width:28%"></span><span class="body" style="width:42%"></span></div>
+              <span class="legend">desc ~70 · body ~794</span>
+            </div>
+            <span class="cost-cell"><span class="perm">1.19k</span><br><span class="each">70 × 17</span></span>
+            <span class="nproj"><b>17</b>/19</span>
+          </div>
+
+          <div class="ledger-row">
+            <span class="badge own">own</span>
+            <span class="nm">frontend-design</span>
+            <div class="barwrap">
+              <div class="tbar"><span class="desc" style="width:24%"></span><span class="body" style="width:50%"></span></div>
+              <span class="legend">desc ~59 · body ~989</span>
+            </div>
+            <span class="cost-cell"><span class="perm">1.06k</span><br><span class="each">59 × 18</span></span>
+            <span class="nproj"><b>18</b>/19</span>
+          </div>
+
+          <div class="ledger-row">
+            <span class="badge ext">ext</span>
+            <span class="nm">grill-me <small>external</small></span>
+            <div class="barwrap">
+              <div class="tbar"><span class="desc" style="width:23%"></span><span class="body" style="width:8%"></span></div>
+              <span class="legend">desc ~58 · body ~139</span>
+            </div>
+            <span class="cost-cell"><span class="perm">1.04k</span><br><span class="each">58 × 18</span></span>
+            <span class="nproj"><b>18</b>/19</span>
+          </div>
+
+          <div class="ledger-row">
+            <span class="badge own">own</span>
+            <span class="nm">apply-code</span>
+            <div class="barwrap">
+              <div class="tbar"><span class="desc" style="width:22%"></span><span class="body" style="width:95%"></span></div>
+              <span class="legend">desc ~56 · body ~3019</span>
+            </div>
+            <span class="cost-cell"><span class="perm">1.06k</span><br><span class="each">56 × 19</span></span>
+            <span class="nproj"><b>19</b>/19</span>
+          </div>
+
+          <div class="ledger-row">
+            <span class="badge own">own</span>
+            <span class="nm">as-five</span>
+            <div class="barwrap">
+              <div class="tbar"><span class="desc" style="width:17%"></span><span class="body" style="width:56%"></span></div>
+              <span class="legend">desc ~43 · body ~1124</span>
+            </div>
+            <span class="cost-cell"><span class="perm">817</span><br><span class="each">43 × 19</span></span>
+            <span class="nproj"><b>19</b>/19</span>
+          </div>
+
+          <div class="ledger-row">
+            <span class="badge own">own</span>
+            <span class="nm">agent-browser</span>
+            <div class="barwrap">
+              <div class="tbar"><span class="desc" style="width:74%"></span><span class="body" style="width:71%"></span></div>
+              <span class="legend">desc ~187 · body ~1434</span>
+            </div>
+            <span class="cost-cell"><span class="perm">187</span><br><span class="each">187 × 1</span></span>
+            <span class="nproj"><b>1</b>/19</span>
+          </div>
+
+          <div class="ledger-row">
+            <span class="badge own">own</span>
+            <span class="nm">handoff</span>
+            <div class="barwrap">
+              <div class="tbar"><span class="desc" style="width:9%"></span><span class="body" style="width:8%"></span></div>
+              <span class="legend">desc ~22 · body ~135</span>
+            </div>
+            <span class="cost-cell"><span class="perm">418</span><br><span class="each">22 × 19</span></span>
+            <span class="nproj"><b>19</b>/19</span>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <div class="keybar">
+      <span class="grp"><span class="k">↑↓</span>navegar</span>
+      <span class="grp"><span class="k">/</span>filtrar</span>
+      <span class="grp"><span class="k">s</span>ordenar</span>
+      <span class="grp"><span class="k">↵</span>abrir projetos</span>
+      <span class="grp"><span class="k">e</span>editar</span>
+      <span class="grp"><span class="k">n</span>nova</span>
+      <span class="grp"><span class="k">q</span>sair</span>
+    </div>
+  </div>
+  <p style="max-width:1320px;margin:0 auto;color:var(--muted);font-size:12px">
+    <b style="color:var(--green)">2 · Token Ledger.</b> Vira o app de cabeça pra baixo: o protagonista é o <b style="color:var(--green)">custo permanente</b> (desc × nº de projetos ativos). HUD no topo, filtro tipo fzf com sintaxe (<code>desc&gt;60</code>, <code>used&lt;3</code>) e ordenação por peso — você enxerga na hora o que está caro à toa.
+  </p>
+</section>
+
+<!-- ============================= OPÇÃO 3 ============================= -->
+<section class="opt" data-opt="3">
+  <div class="frame">
+    <div class="topbar">
+      <span class="tab"><span class="n">0</span>claude</span>
+      <span class="tab"><span class="n">1</span>root</span>
+      <span class="tab"><span class="n">2</span>front</span>
+      <span class="tab"><span class="n">3</span>api</span>
+      <span class="tab active"><span class="n">4</span>bun</span>
+      <span class="tab"><span class="n">5</span>claude</span>
+      <span class="spacer"></span>
+      <span class="path">~/projects/skills-manager</span>
+      <span class="clock">15:04</span>
+    </div>
+    <div class="brandbar">
+      <span class="wordmark"><b>SKILLS</b><span class="dim">·MANAGER</span><span class="caret">_</span></span>
+      <span class="crumb">matrix <span class="sep">›</span> <b>skills × projetos</b></span>
+    </div>
+
+    <div class="screen">
+      <div class="matrix-wrap">
+        <table class="matrix">
+          <thead>
+            <tr>
+              <th class="corner"><span class="vert section-tag">28 skills × 9 projetos</span></th>
+              <th class="col-active"><span class="vert">app ★</span></th>
+              <th><span class="vert">skills-manager</span></th>
+              <th><span class="vert">jupe</span></th>
+              <th><span class="vert">jubby</span></th>
+              <th><span class="vert">jui</span></th>
+              <th><span class="vert">poe</span></th>
+              <th><span class="vert">poke</span></th>
+              <th><span class="vert">swarm</span></th>
+              <th><span class="vert">frogcast</span></th>
+            </tr>
+          </thead>
+          <tbody>
+            <!-- helper: ● = on, · = off -->
+            <tr>
+              <th class="rowhead">agent-browser <span class="o">own</span></th>
+              <td class="cur"><span class="cellon">●</span></td><td><span class="celloff">·</span></td><td><span class="celloff">·</span></td><td><span class="celloff">·</span></td><td><span class="celloff">·</span></td><td><span class="celloff">·</span></td><td><span class="celloff">·</span></td><td><span class="celloff">·</span></td><td><span class="celloff">·</span></td>
+            </tr>
+            <tr>
+              <th class="rowhead">apply-code <span class="o">own</span></th>
+              <td><span class="cellon">●</span></td><td><span class="cellon">●</span></td><td><span class="cellon">●</span></td><td><span class="cellon">●</span></td><td><span class="cellon">●</span></td><td><span class="cellon">●</span></td><td><span class="cellon">●</span></td><td><span class="cellon">●</span></td><td><span class="cellon">●</span></td>
+            </tr>
+            <tr>
+              <th class="rowhead">arktype <span class="o">own</span></th>
+              <td><span class="cellon">●</span></td><td><span class="celloff">·</span></td><td><span class="cellon">●</span></td><td><span class="cellon">●</span></td><td><span class="cellon">●</span></td><td><span class="cellon">●</span></td><td><span class="cellon">●</span></td><td><span class="cellon">●</span></td><td><span class="cellon">●</span></td>
+            </tr>
+            <tr>
+              <th class="rowhead">as-five <span class="o">own</span></th>
+              <td><span class="cellon">●</span></td><td><span class="cellon">●</span></td><td><span class="cellon">●</span></td><td><span class="cellon">●</span></td><td><span class="cellon">●</span></td><td><span class="cellon">●</span></td><td><span class="cellon">●</span></td><td><span class="cellon">●</span></td><td><span class="cellon">●</span></td>
+            </tr>
+            <tr>
+              <th class="rowhead">external-integration <span class="o">own</span></th>
+              <td><span class="cellon">●</span></td><td><span class="cellon">●</span></td><td><span class="cellon">●</span></td><td><span class="cellon">●</span></td><td><span class="celloff">·</span></td><td><span class="cellon">●</span></td><td><span class="cellon">●</span></td><td><span class="cellon">●</span></td><td><span class="celloff">·</span></td>
+            </tr>
+            <tr>
+              <th class="rowhead">find-skills <span class="o">ext</span></th>
+              <td><span class="cellon">●</span></td><td><span class="cellon">●</span></td><td><span class="cellon">●</span></td><td><span class="cellon">●</span></td><td><span class="cellon">●</span></td><td><span class="cellon">●</span></td><td><span class="cellon">●</span></td><td><span class="cellon">●</span></td><td><span class="cellon">●</span></td>
+            </tr>
+            <tr>
+              <th class="rowhead">frontend <span class="o">own</span></th>
+              <td><span class="celloff">·</span></td><td><span class="celloff">·</span></td><td><span class="cellon">●</span></td><td><span class="cellon">●</span></td><td><span class="cellon">●</span></td><td><span class="cellon">●</span></td><td><span class="cellon">●</span></td><td><span class="cellon">●</span></td><td><span class="cellon">●</span></td>
+            </tr>
+            <tr>
+              <th class="rowhead">frontend-design <span class="o">own</span></th>
+              <td><span class="cellon">●</span></td><td><span class="cellon">●</span></td><td><span class="cellon">●</span></td><td><span class="cellon">●</span></td><td><span class="cellon">●</span></td><td><span class="cellon">●</span></td><td><span class="cellon">●</span></td><td><span class="cellon">●</span></td><td><span class="cellon">●</span></td>
+            </tr>
+            <tr>
+              <th class="rowhead">frontend-testing <span class="o">own</span></th>
+              <td><span class="celloff">·</span></td><td><span class="celloff">·</span></td><td><span class="cellon">●</span></td><td><span class="cellon">●</span></td><td><span class="cellon">●</span></td><td><span class="cellon">●</span></td><td><span class="cellon">●</span></td><td><span class="cellon">●</span></td><td><span class="celloff">·</span></td>
+            </tr>
+            <tr>
+              <th class="rowhead">grill-me <span class="o">ext</span></th>
+              <td><span class="cellon">●</span></td><td><span class="cellon">●</span></td><td><span class="cellon">●</span></td><td><span class="cellon">●</span></td><td><span class="cellon">●</span></td><td><span class="cellon">●</span></td><td><span class="cellon">●</span></td><td><span class="cellon">●</span></td><td><span class="cellon">●</span></td>
+            </tr>
+            <tr>
+              <th class="rowhead">grill-with-docs <span class="o">ext</span></th>
+              <td><span class="cellon">●</span></td><td><span class="cellon">●</span></td><td><span class="cellon">●</span></td><td><span class="cellon">●</span></td><td><span class="celloff">·</span></td><td><span class="cellon">●</span></td><td><span class="cellon">●</span></td><td><span class="cellon">●</span></td><td><span class="cellon">●</span></td>
+            </tr>
+            <tr>
+              <th class="rowhead">handoff <span class="o">own</span></th>
+              <td><span class="cellon">●</span></td><td><span class="cellon">●</span></td><td><span class="cellon">●</span></td><td><span class="cellon">●</span></td><td><span class="cellon">●</span></td><td><span class="cellon">●</span></td><td><span class="cellon">●</span></td><td><span class="cellon">●</span></td><td><span class="cellon">●</span></td>
+            </tr>
+            <tr>
+              <th class="rowhead">prototype <span class="o">own</span></th>
+              <td><span class="celloff">·</span></td><td><span class="cellon">●</span></td><td><span class="cellon">●</span></td><td><span class="celloff">·</span></td><td><span class="cellon">●</span></td><td><span class="celloff">·</span></td><td><span class="cellon">●</span></td><td><span class="cellon">●</span></td><td><span class="celloff">·</span></td>
+            </tr>
+            <tr>
+              <th class="rowhead">testing <span class="o">own</span></th>
+              <td><span class="cellon">●</span></td><td><span class="cellon">●</span></td><td><span class="cellon">●</span></td><td><span class="cellon">●</span></td><td><span class="cellon">●</span></td><td><span class="cellon">●</span></td><td><span class="cellon">●</span></td><td><span class="cellon">●</span></td><td><span class="cellon">●</span></td>
+            </tr>
+          </tbody>
+          <tfoot>
+            <tr>
+              <th class="rowhead">desc / projeto</th>
+              <td class="hot">612</td><td>540</td><td>724</td><td>698</td><td>431</td><td>655</td><td>702</td><td class="hot">781</td><td>503</td>
+            </tr>
+          </tfoot>
+        </table>
+      </div>
+    </div>
+
+    <div class="keybar">
+      <span class="grp"><span class="k">↑↓←→</span>célula</span>
+      <span class="grp"><span class="k">␣</span>toggle</span>
+      <span class="grp"><span class="k">⇧␣</span>toggle coluna</span>
+      <span class="grp"><span class="k">e</span>editar skill</span>
+      <span class="grp"><span class="k">f</span>filtrar</span>
+      <span class="grp"><span class="k">r</span>reconcile</span>
+      <span class="grp"><span class="k">q</span>sair</span>
+    </div>
+  </div>
+  <p style="max-width:1320px;margin:0 auto;color:var(--muted);font-size:12px">
+    <b style="color:var(--green)">3 · Activation Matrix.</b> O estado inteiro em uma grade: skills nas linhas, projetos nas colunas, <span style="color:var(--green)">●</span>/<span style="color:var(--muted)">·</span> nas células. Toggle qualquer cruzamento direto, navegando como planilha. Rodapé soma a <i>description</i> permanente por projeto (em <span style="color:var(--warn)">amarelo</span> = os mais pesados). Ideal para o trabalho central: "o que está ligado onde".
+  </p>
+</section>
+
+<!-- switcher -->
+<div class="switcher">
+  <button class="active" data-go="1"><span class="n">1</span>Split Workbench</button>
+  <button data-go="2"><span class="n">2</span>Token Ledger</button>
+  <button data-go="3"><span class="n">3</span>Activation Matrix</button>
+</div>
+
+<script>
+  const opts = document.querySelectorAll('.opt');
+  const btns = document.querySelectorAll('.switcher button');
+  function go(n) {
+    opts.forEach(o => o.classList.toggle('show', o.dataset.opt === String(n)));
+    btns.forEach(b => b.classList.toggle('active', b.dataset.go === String(n)));
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+  }
+  btns.forEach(b => b.addEventListener('click', () => go(b.dataset.go)));
+  window.addEventListener('keydown', e => {
+    if (['1','2','3'].includes(e.key)) go(e.key);
+  });
+</script>
+</body>
+</html>
