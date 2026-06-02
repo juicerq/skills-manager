@@ -1,5 +1,5 @@
 import { afterEach, expect, test } from "bun:test";
-import { mkdir, mkdtemp, rm, utimes, writeFile } from "node:fs/promises";
+import { mkdir, mkdtemp, realpath, rm, utimes, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { $ } from "bun";
 import { discoverProjects, type DiscoveryConfig } from "@/project-discovery";
@@ -62,7 +62,7 @@ async function fixture(): Promise<DiscoveryConfig> {
   await mkdir(join(claudeProjectsDir, encode(extra)), { recursive: true });
   await mkdir(join(claudeProjectsDir, encode(join(root, "ghost"))), { recursive: true });
 
-  return { roots: [workspace], maxDepth: 3, claudeProjectsDir };
+  return { roots: [workspace], maxDepth: 3, claudeProjectsDir, pins: [], hides: [] };
 }
 
 test("ranks projects by recency, mixing git commit time and directory mtime", async () => {
@@ -94,7 +94,23 @@ test("discovers a git repo that has no .claude directory", async () => {
     roots: [root],
     maxDepth: 3,
     claudeProjectsDir: join(root, "claudeprojects"),
+    pins: [],
+    hides: [],
   });
 
   expect(projects.map((project) => project.name)).toContain("fresh");
+});
+
+test("honours configured roots, pinning a stale project to the top and hiding another", async () => {
+  const config = await fixture();
+  // gamma is the oldest (10 days) yet pinned; beta (2 days) is hidden. Both paths
+  // are the real directories discovery returns, mirroring how the TUI records them.
+  const gamma = await realpath(join(config.roots[0] as string, "gamma"));
+  const beta = await realpath(join(config.roots[0] as string, "beta"));
+
+  const projects = await discoverProjects({ ...config, pins: [gamma], hides: [beta] });
+  const names = projects.map((project) => project.name);
+
+  expect(names[0]).toBe("gamma");
+  expect(names).not.toContain("beta");
 });

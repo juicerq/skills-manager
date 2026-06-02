@@ -1,8 +1,41 @@
 {
-  "name": "skills-manager",
-  "module": "src/index.ts",
+  "name": "@juicerq/skills-manager",
+  "version": "0.1.0",
+  "description": "A terminal UI for managing Claude Code skills and their per-project enablement.",
   "type": "module",
-  "private": true,
+  "license": "MIT",
+  "author": "juicerq",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/juicerq/skills-manager.git"
+  },
+  "homepage": "https://github.com/juicerq/skills-manager#readme",
+  "bugs": {
+    "url": "https://github.com/juicerq/skills-manager/issues"
+  },
+  "keywords": [
+    "claude",
+    "claude-code",
+    "skills",
+    "tui",
+    "cli",
+    "bun"
+  ],
+  "module": "src/index.ts",
+  "bin": {
+    "skills-manager": "src/index.ts"
+  },
+  "files": [
+    "src",
+    "tsconfig.json",
+    "README.md"
+  ],
+  "engines": {
+    "bun": ">=1.0.0"
+  },
+  "publishConfig": {
+    "access": "public"
+  },
   "scripts": {
     "start": "bun run src/index.ts",
     "test": "bun test",
@@ -11,9 +44,6 @@
   "devDependencies": {
     "@types/bun": "latest",
     "@typescript/native-preview": "^7.0.0-dev.20260527.2"
-  },
-  "peerDependencies": {
-    "typescript": "^5"
   },
   "dependencies": {
     "@opentui/core": "^0.3.1",

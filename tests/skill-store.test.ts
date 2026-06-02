@@ -2,7 +2,8 @@ import { afterEach, expect, test } from "bun:test";
 import { mkdir, mkdtemp, rm, symlink, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { listSkills, type SkillStoreLocation } from "@/skill-store";
+import { createSkill, listSkills, type SkillStoreLocation } from "@/skill-store";
+import { estimateTokens } from "@/token-metrics";
 
 const created: string[] = [];
 
@@ -74,4 +75,77 @@ test("treats every skill as own when no lock file exists", async () => {
   const skills = await listSkills(location);
 
   expect(skills.every((skill) => skill.origin === "own")).toBe(true);
+});
+
+test("attaches description and body+references token metrics to each skill", async () => {
+  const location = await fixture({ withLock: false });
+
+  const skills = await listSkills(location);
+  const applyCode = skills.find((skill) => skill.name === "apply-code");
+
+  expect(applyCode?.tokens.description).toBe(estimateTokens("Engineering method for code."));
+  expect(applyCode?.tokens.bodyAndReferences).toBeGreaterThan(0);
+});
+
+test("creates a new own-skill directory with exactly name + description frontmatter", async () => {
+  const location = await fixture({ withLock: true });
+
+  const skill = await createSkill({
+    location,
+    frontmatter: { name: "new-skill", description: "Freshly scaffolded." },
+  });
+
+  expect(skill.name).toBe("new-skill");
+  expect(skill.origin).toBe("own");
+
+  const content = await Bun.file(join(skill.path, "SKILL.md")).text();
+  expect(content).toBe(`---\nname: new-skill\ndescription: Freshly scaffolded.\n---\n`);
+
+  // It joins the library and so participates in the matrix/list from the start.
+  expect((await listSkills(location)).map((s) => s.name)).toContain("new-skill");
+});
+
+test("refuses to overwrite a skill whose name already exists", async () => {
+  const location = await fixture({ withLock: true });
+
+  expect(() =>
+    createSkill({ location, frontmatter: { name: "apply-code", description: "dup" } }),
+  ).toThrow();
+});
+
+test("rejects a skill name that would escape the library via path separators", async () => {
+  const location = await fixture({ withLock: false });
+
+  expect(() =>
+    createSkill({ location, frontmatter: { name: "../escape", description: "x" } }),
+  ).toThrow();
+});
+
+test("rejects an empty skill name", async () => {
+  const location = await fixture({ withLock: false });
+
+  expect(() =>
+    createSkill({ location, frontmatter: { name: "   ", description: "x" } }),
+  ).toThrow();
+});
+
+test("body+references metric includes references/* content, not just the body", async () => {
+  const root = await mkdtemp(join(tmpdir(), "skill-store-refs-"));
+  created.push(root);
+
+  const storeDir = join(root, "store");
+  const skillDir = join(storeDir, "with-refs");
+  await mkdir(join(skillDir, "references", "nested"), { recursive: true });
+  await writeFile(join(skillDir, "SKILL.md"), skillMd("with-refs", "Has references."));
+  await writeFile(join(skillDir, "references", "guide.md"), "x".repeat(400));
+  await writeFile(join(skillDir, "references", "nested", "deep.md"), "y".repeat(400));
+
+  const skillsLink = join(root, "skills");
+  await symlink(storeDir, skillsLink);
+
+  const [skill] = await listSkills({ skillsLink, lockFile: join(root, ".skill-lock.json") });
+
+  // The two 400-char reference files alone contribute ~200 tokens, far above
+  // what the tiny SKILL.md body would score on its own.
+  expect(skill?.tokens.bodyAndReferences).toBeGreaterThan(150);
 });

@@ -8,21 +8,29 @@ you toggle a skill's effective state per project. Toggles are written to that
 project's `.claude/settings.local.json`, honoring the `local > project > user`
 settings cascade.
 
-## Install
+> Requires [Bun](https://bun.sh) at runtime (the TUI is built on `@opentui/core`,
+> which loads a native Zig core via Bun's FFI). Node alone will not work.
+
+## Use
+
+Run it without installing:
 
 ```bash
-bun install
+bunx @juicerq/skills-manager
 ```
 
-## Run
+Or install the `skills-manager` command globally:
 
 ```bash
-bun start
+bun install -g @juicerq/skills-manager
+skills-manager
 ```
 
 ## Develop
 
 ```bash
+bun install     # install dependencies
+bun start       # run from source
 bun test        # run the test suite
 bun run typecheck
 ```

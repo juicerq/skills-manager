@@ -13,6 +13,10 @@ export type DiscoveryConfig = {
   roots: string[];
   maxDepth: number;
   claudeProjectsDir: string;
+  // Project paths kept prominent regardless of recency, and project paths kept
+  // out of the list entirely (PRD module 7 / slice 13). Empty by default.
+  pins: string[];
+  hides: string[];
 };
 
 const SKIP_DIRS = new Set(["node_modules"]);
@@ -24,6 +28,8 @@ export function defaultDiscoveryConfig(): DiscoveryConfig {
     roots: [home],
     maxDepth: 3,
     claudeProjectsDir: join(home, ".claude", "projects"),
+    pins: [],
+    hides: [],
   };
 }
 
@@ -36,17 +42,26 @@ export async function discoverProjects(config: DiscoveryConfig): Promise<Project
 
   candidates.push(...(await readClaudeProjectPaths(config.claudeProjectsDir)));
 
+  const hidden = new Set(config.hides);
+  const pinned = new Set(config.pins);
+
   const byPath = new Map<string, Project>();
   await Promise.all(
     candidates.map(async (raw) => {
       const project = await describeProject(raw);
-      if (project) {
+      if (project && !hidden.has(project.path)) {
         byPath.set(project.path, project);
       }
     }),
   );
 
-  return [...byPath.values()].sort((a, b) => b.recencyMs - a.recencyMs);
+  // Pinned projects sort above the rest; recency breaks ties within each group, so
+  // an active project surfaces first but a pin always stays prominent.
+  return [...byPath.values()].sort((a, b) => {
+    const pin = Number(pinned.has(b.path)) - Number(pinned.has(a.path));
+
+    return pin !== 0 ? pin : b.recencyMs - a.recencyMs;
+  });
 }
 
 async function scanForGit(opts: {
