@@ -1,6 +1,6 @@
 {
   "name": "@juicerq/skills-manager",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "description": "A terminal UI for managing Claude Code skills and their per-project enablement.",
   "type": "module",
   "license": "MIT",

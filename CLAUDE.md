@@ -1,4 +1,18 @@
 
+## Deploy (publicar no npm)
+
+O pacote é `@juicerq/skills-manager` e publica direto do TypeScript-fonte:
+`bin` e `files` apontam para `src/`, então **não há build step** — o que está em
+`src/` é o que vai pro npm.
+
+Para deployar (releases são feitas com `npm`, não `bun`, por causa da auth do registry):
+
+1. `bun test` e `bun run typecheck` — ambos têm que passar.
+2. Bumpar a `version` no `package.json` (o npm recusa republicar uma versão já
+   existente). Patch para bugfix, minor para feature.
+3. `git commit` + `git push` (a tag/commit deve refletir o que será publicado).
+4. `npm publish` — `publishConfig.access` já é `public`, então não precisa de flag.
+
 Default to using Bun instead of Node.js.
 
 - Use `bun <file>` instead of `node <file>` or `ts-node <file>`

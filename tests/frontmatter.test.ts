@@ -38,6 +38,23 @@ test("round-trips an unquoted description with embedded quotes and dashes byte-f
   expect(serializeSkillMd(parseSkillMd(content))).toBe(content);
 });
 
+test("parses a description whose free text contains a colon", () => {
+  const parsed = parseSkillMd(
+    `---\nname: review-wt\ndescription: Revisa tudo que está em aberto no working tree (modificado, criado: novo)\n---\n\nBody\n`,
+  );
+
+  expect(parsed.frontmatter.name).toBe("review-wt");
+  expect(parsed.frontmatter.description).toBe(
+    "Revisa tudo que está em aberto no working tree (modificado, criado: novo)",
+  );
+});
+
+test("round-trips a colon-bearing unquoted description byte-for-byte", () => {
+  const content = `---\nname: review-wt\ndescription: Revisa o working tree: modificado, criado, deletado.\n---\n\nBody.\n`;
+
+  expect(serializeSkillMd(parseSkillMd(content))).toBe(content);
+});
+
 test("a body-only edit leaves the original frontmatter bytes untouched", () => {
   const parsed = parseSkillMd(
     `---\nname: x\ndescription: kept verbatim\n---\nold body\n`,
